@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}SafeShare AI{% endblock %}</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body><nav class="nav"><a class="brand" href="{{ url_for('home') }}">🛡 SafeShare <span>AI</span></a>
+<div class="navlinks">{% if session.get('user_id') %}<a href="{{ url_for('dashboard') }}">Dashboard</a><a href="{{ url_for('scan') }}">Scan</a><a href="{{ url_for('encrypt') }}">Encrypt</a><a href="{{ url_for('files') }}">My Files</a><a href="{{ url_for('logout') }}">Logout</a>{% else %}<a href="{{ url_for('login') }}">Login</a><a class="navbtn" href="{{ url_for('register') }}">Get Started</a>{% endif %}</div></nav>
+<main class="container">{% with messages = get_flashed_messages(with_categories=true) %}{% for category,message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}{% endwith %}{% block content %}{% endblock %}</main>
+<footer>SafeShare AI · Secure sharing starts with awareness</footer></body></html>

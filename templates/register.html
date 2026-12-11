@@ -1,0 +1,2 @@
+{% extends "base.html" %}{% block title %}Register | SafeShare AI{% endblock %}{% block content %}
+<div class="auth"><div class="eyebrow">GET STARTED</div><h2>Create your account</h2><form method="post"><label>Username</label><input name="username" required minlength="3"><label>Email</label><input type="email" name="email" required><label>Password</label><input type="password" name="password" required minlength="8"><button class="btn full">Create account</button></form><p class="muted">Already registered? <a href="{{ url_for('login') }}">Login</a></p></div>{% endblock %}
