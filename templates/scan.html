@@ -1,4 +1,223 @@
-{% extends "base.html" %}{% block title %}Text Scanner | SafeShare AI{% endblock %}{% block content %}
-<div class="pagehead"><div><div class="eyebrow">PRIVACY SCANNER</div><h1>Detect sensitive data</h1><p>Paste text to identify information that should not be shared publicly.</p></div></div>
-<div class="panel"><form method="post"><label>Text to scan</label><textarea name="text" rows="8" placeholder="Paste text here..." required>{{ original }}</textarea><button class="btn">Scan text</button></form></div>
-{% if result %}<div class="panel result"><h2>Scan result</h2><p><b>{{ result.count }}</b> potential sensitive item(s) found.</p>{% if result.findings %}<ul class="findings">{% for f in result.findings %}<li><b>{{ f.type }}</b><code>{{ f.value }}</code></li>{% endfor %}</ul>{% else %}<p class="success-text">No supported sensitive patterns were detected.</p>{% endif %}<label>Masked text</label><textarea rows="6" readonly>{{ result.masked }}</textarea><button class="btn secondary" type="button" onclick="navigator.clipboard.writeText(document.querySelector('.result textarea').value)">Copy masked text</button></div>{% endif %}{% endblock %}
+
+{% extends "base.html" %}
+{% block title %}Smart Scanner | SafeShare AI{% endblock %}
+
+{% block content %}
+
+<div class="pagehead">
+    <div>
+        <div class="eyebrow">PRIVACY SCANNER</div>
+        <h1>Smart Privacy Scanner</h1>
+        <p>Scan text or capture documents to detect sensitive information.</p>
+    </div>
+</div>
+
+<!-- CAMERA SCANNER -->
+<div class="panel">
+    <h2>📷 Camera Scan</h2>
+    <p>Capture a document or image to extract its text.</p>
+
+    <video id="camera" autoplay playsinline
+        style="width:100%;max-width:500px;display:none;border-radius:12px;">
+    </video>
+
+    <canvas id="canvas" style="display:none;"></canvas>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:15px;">
+        <button type="button" class="btn" id="startCamera">
+            Open Camera
+        </button>
+
+        <button type="button" class="btn" id="captureImage" disabled>
+            Capture Image
+        </button>
+
+        <button type="button" class="btn secondary" id="stopCamera" disabled>
+            Stop Camera
+        </button>
+    </div>
+
+    <hr style="margin:20px 0;">
+
+    <label>Or upload an image</label>
+    <input type="file" id="imageUpload" accept="image/*">
+
+    <p id="ocrStatus" style="margin-top:12px;"></p>
+</div>
+
+<!-- TEXT SCANNER -->
+<div class="panel">
+    <h2>Text Scanner</h2>
+
+    <form method="post">
+        <label>Text to scan</label>
+
+        <textarea
+            name="text"
+            id="scanText"
+            rows="8"
+            placeholder="Paste text here or extract text using Camera Scan..."
+            required>{{ original }}</textarea>
+
+        <button class="btn" type="submit">Scan Text</button>
+    </form>
+</div>
+
+<!-- SCAN RESULT -->
+{% if result %}
+<div class="panel result">
+    <h2>Scan Result</h2>
+
+    <p>
+        <b>{{ result.count }}</b>
+        potential sensitive item(s) found.
+    </p>
+
+    {% if result.findings %}
+    <ul class="findings">
+        {% for f in result.findings %}
+        <li>
+            <b>{{ f.type }}</b>
+            <code>{{ f.value }}</code>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="success-text">
+        No supported sensitive patterns were detected.
+    </p>
+    {% endif %}
+
+    <label>Masked Text</label>
+
+    <textarea rows="6" readonly>{{ result.masked }}</textarea>
+
+    <button class="btn secondary" type="button"
+        onclick="navigator.clipboard.writeText(document.querySelector('.result textarea').value)">
+        Copy Masked Text
+    </button>
+</div>
+{% endif %}
+
+<!-- OCR ENGINE -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+<script>
+const video = document.getElementById("camera");
+const canvas = document.getElementById("canvas");
+const startBtn = document.getElementById("startCamera");
+const captureBtn = document.getElementById("captureImage");
+const stopBtn = document.getElementById("stopCamera");
+const uploadInput = document.getElementById("imageUpload");
+const scanText = document.getElementById("scanText");
+const statusText = document.getElementById("ocrStatus");
+
+let cameraStream = null;
+
+startBtn.addEventListener("click", async () => {
+    try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "environment" },
+            audio: false
+        });
+
+        video.srcObject = cameraStream;
+        video.style.display = "block";
+
+        captureBtn.disabled = false;
+        stopBtn.disabled = false;
+
+        statusText.textContent = "Camera is ready. Capture your document.";
+    } catch (error) {
+        statusText.textContent =
+            "Camera access failed. Please allow camera permission or upload an image.";
+    }
+});
+
+function stopCamera() {
+    if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop());
+        cameraStream = null;
+    }
+
+    video.srcObject = null;
+    video.style.display = "none";
+
+    captureBtn.disabled = true;
+    stopBtn.disabled = true;
+}
+
+stopBtn.addEventListener("click", stopCamera);
+
+captureBtn.addEventListener("click", async () => {
+    if (!video.videoWidth) {
+        statusText.textContent = "Camera is not ready.";
+        return;
+    }
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    canvas.getContext("2d").drawImage(
+        video, 0, 0, canvas.width, canvas.height
+    );
+
+    stopCamera();
+    await extractText(canvas);
+});
+
+uploadInput.addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+
+    if (!file) return;
+
+    const image = new Image();
+    image.onload = async () => {
+        canvas.width = image.width;
+        canvas.height = image.height;
+
+        canvas.getContext("2d").drawImage(image, 0, 0);
+
+        await extractText(canvas);
+        URL.revokeObjectURL(image.src);
+    };
+
+    image.src = URL.createObjectURL(file);
+});
+
+async function extractText(imageSource) {
+    try {
+        statusText.textContent = "Reading image... Please wait.";
+
+        const result = await Tesseract.recognize(
+            imageSource,
+            "eng",
+            {
+                logger: message => {
+                    if (message.status === "recognizing text") {
+                        statusText.textContent =
+                            "OCR progress: " +
+                            Math.round(message.progress * 100) + "%";
+                    }
+                }
+            }
+        );
+
+        scanText.value = result.data.text.trim();
+
+        if (scanText.value) {
+            statusText.textContent =
+                "Text extracted successfully! Now click Scan Text below.";
+        } else {
+            statusText.textContent =
+                "No readable text found. Try a clearer image.";
+        }
+
+    } catch (error) {
+        statusText.textContent =
+            "OCR failed. Please try another image.";
+    }
+}
+</script>
+
+{% endblock %}
