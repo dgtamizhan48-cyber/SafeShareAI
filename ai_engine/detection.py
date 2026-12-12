@@ -36,3 +36,49 @@ def mask_text(text, findings):
         replacement = "[REDACTED]"
         text = text[:item["start"]] + replacement + text[item["end"]:]
     return text
+
+SCAM_KEYWORDS = [
+    "account blocked",
+    "account suspended",
+    "verify your account",
+    "urgent action",
+    "claim your prize",
+    "you won",
+    "free gift",
+    "click this link",
+    "send otp",
+    "share otp",
+    "bank details",
+    "update kyc",
+    "limited time offer",
+    "lottery winner",
+    "investment guaranteed",
+    "send money",
+    "password expired",
+]
+
+def detect_scam(text):
+    message = text.lower()
+    matched = []
+
+    for keyword in SCAM_KEYWORDS:
+        if keyword in message:
+            matched.append(keyword)
+
+    url_pattern = r"https?://\S+|www\.\S+"
+    links = re.findall(url_pattern, message)
+
+    if matched or links:
+        if len(matched) >= 2 or ("otp" in message and links):
+            status = "Likely Scam"
+        else:
+            status = "Suspicious"
+    else:
+        status = "No obvious scam indicators"
+
+    return {
+        "status": status,
+        "matched_keywords": matched,
+        "links_found": links,
+        "warning": "This is a rule-based screening result, not proof that a message is real or fake."
+    }

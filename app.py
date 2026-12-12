@@ -1,12 +1,12 @@
 import os, uuid
 from functools import wraps
-from flask import Flask, render_template, request, redirect, url_for, flash, session, send_from_directory, abort
+from flask import Flask, render_template, request, redirect, url_for, flash, session, send_from_directory, abort,jsonify
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 from cryptography.fernet import Fernet, InvalidToken
 from config import Config
 from database import get_db, close_db, init_db
-from ai_engine.detection import scan_text, mask_text
+from ai_engine.detection import scan_text, mask_text, detect_scam
 
 def create_app():
     app = Flask(__name__)
@@ -185,5 +185,23 @@ def create_app():
     def too_large(_error):
         flash("File too large. Maximum size is 16 MB.", "danger")
         return redirect(url_for("encrypt"))
+    @app.route("/api/scan", methods=["POST"])
+    def api_scan():
+        data = request.get_json(silent=True) or {}
+        message = data.get("message", "")
 
+        if not isinstance(message, str) or not message.strip():
+            return jsonify({"error": "Message is required"}), 400
+
+        if len(message) > 10000:
+            return jsonify({"error": "Message is too long"}), 400
+
+        scam_result = detect_scam(message)
+        sensitive = scan_text(message)
+
+        return jsonify({
+            "scam": scam_result,
+            "sensitive_count": len(sensitive),
+            "masked_message": mask_text(message, sensitive)
+        })
     return app
